@@ -32,7 +32,15 @@ The file is encrypted on the machine the program runs on. The installation recei
 
 ## Status
 
-Not yet published. The module path is `github.com/governate-security/sdk-go`. Planned: signing in with an API key, a thin mode in which the server encrypts, tickets for showing a protected file inside your own web page, webhook signature checks, runnable examples, and a licence for open-source publication.
+Early. The packages here are what Governate's own server, command-line tool and browser code run on, so they are exercised daily, but the interface for developers is still growing and may change before version 1.
+
+Planned: signing in with an API key, a thin mode in which the server encrypts, tickets for showing a protected file inside your own web page, webhook signature checks, and runnable examples.
+
+The library does nothing without a Governate installation to talk to.
+
+## Licence
+
+Apache License 2.0. See `LICENSE`.
 
 ## Tests
 
