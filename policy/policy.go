@@ -1,3 +1,6 @@
+// Copyright 2026 Governate
+// SPDX-License-Identifier: Apache-2.0
+
 // Package policy defines what the people a protected file is shared with may
 // do with it. The owner sets a file's permissions; the installation enforces
 // them every time the file is opened.

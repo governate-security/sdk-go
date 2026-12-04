@@ -1,3 +1,6 @@
+// Copyright 2026 Governate
+// SPDX-License-Identifier: Apache-2.0
+
 // Package client talks to a Governate installation: signing in, protecting
 // files, opening them, sharing and revoking.
 //

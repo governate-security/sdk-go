@@ -1,3 +1,6 @@
+// Copyright 2026 Governate
+// SPDX-License-Identifier: Apache-2.0
+
 // Package parallel runs independent pieces of work, such as encrypting or
 // uploading many files, on several goroutines at once with a fixed limit.
 package parallel

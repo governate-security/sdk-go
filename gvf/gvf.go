@@ -1,3 +1,6 @@
+// Copyright 2026 Governate
+// SPDX-License-Identifier: Apache-2.0
+
 // Package gvf reads and writes version 3 .gvf files.
 //
 // A .gvf holds encrypted content and a signed header naming the deployment

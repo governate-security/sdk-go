@@ -1,3 +1,6 @@
+// Copyright 2026 Governate
+// SPDX-License-Identifier: Apache-2.0
+
 // Package keywrap wraps a file key for one recipient so that it can leave a
 // machine. It is used in both directions: a client wraps a new file key to the
 // deployment, and the deployment wraps a released file key to a recipient.

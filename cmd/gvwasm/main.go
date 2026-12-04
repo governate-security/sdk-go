@@ -1,3 +1,6 @@
+// Copyright 2026 Governate
+// SPDX-License-Identifier: Apache-2.0
+
 //go:build js && wasm
 
 // Command gvwasm is the browser build of the SDK. It puts two functions on

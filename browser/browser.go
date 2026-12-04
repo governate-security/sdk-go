@@ -1,3 +1,6 @@
+// Copyright 2026 Governate
+// SPDX-License-Identifier: Apache-2.0
+
 // Package browser is the part of the product that runs inside a web page,
 // compiled to WebAssembly: it encrypts a file on the user's own device so
 // that the installation only ever receives ciphertext.

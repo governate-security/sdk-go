@@ -40,7 +40,11 @@ The library does nothing without a Governate installation to talk to.
 
 ## Licence
 
-Apache License 2.0. See `LICENSE`.
+Apache License 2.0: see `LICENSE` and `NOTICE`. Every source file carries its licence in a header (`SPDX-License-Identifier: Apache-2.0`).
+
+In short: you may use, change and redistribute this library, in open or closed products, as long as you keep the licence and notices. The licence includes a patent grant from its contributors. It does not grant use of the Governate name or logo.
+
+The Governate server this library talks to is a separate product under its own commercial licence.
 
 ## Tests
 
