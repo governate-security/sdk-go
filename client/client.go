@@ -23,6 +23,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/governate-security/sdk-go/device"
 	"github.com/governate-security/sdk-go/gvf"
 	"github.com/governate-security/sdk-go/keywrap"
 	"github.com/governate-security/sdk-go/policy"
@@ -65,6 +66,7 @@ type Client struct {
 	once   sync.Once
 	dep    *Deployment
 	depErr error
+	device *device.Device // receives released file keys; nil for keys made per request
 }
 
 // New returns a client for the installation at address, which must be its
@@ -109,12 +111,13 @@ func Login(ctx context.Context, address, email, password string) (*Client, error
 // administration calls this package has no dedicated method for.
 func (c *Client) Do(ctx context.Context, method, path string, in, out any) error {
 	var body io.Reader
+	var sent []byte
 	if in != nil {
 		b, err := json.Marshal(in)
 		if err != nil {
 			return err
 		}
-		body = bytes.NewReader(b)
+		sent, body = b, bytes.NewReader(b)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, c.base+path, body)
 	if err != nil {
@@ -125,6 +128,9 @@ func (c *Client) Do(ctx context.Context, method, path string, in, out any) error
 	}
 	if c.token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.token)
+		if err := c.signRequest(req, sent, false); err != nil {
+			return err
+		}
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
@@ -281,26 +287,39 @@ func (c *Client) Open(ctx context.Context, dst io.Writer, src io.Reader) (gvf.He
 	if err := file.Verify(dep.SigningKey); err != nil {
 		return h, err
 	}
-	// A fresh key pair per request: the released key is useless to anyone
-	// who records the exchange.
-	recipient, err := keywrap.GenerateKey()
-	if err != nil {
-		return h, err
+	// With a registered device the key comes wrapped to the device's own
+	// key. Without one, a fresh key pair per request: the released key is
+	// useless to anyone who records the exchange.
+	var recipient *keywrap.PrivateKey
+	body := map[string]string{}
+	if c.device != nil && c.device.ID != "" {
+		body["device_id"] = c.device.ID
+	} else {
+		if recipient, err = keywrap.GenerateKey(); err != nil {
+			return h, err
+		}
+		body["recipient_key"] = base64.StdEncoding.EncodeToString(recipient.Public().Bytes())
 	}
 	var out struct {
 		WrappedKey string `json:"wrapped_key"`
 	}
-	err = c.Do(ctx, http.MethodPost, "/api/v1/files/"+h.FileID+"/key", map[string]string{
-		"recipient_key": base64.StdEncoding.EncodeToString(recipient.Public().Bytes()),
-	}, &out)
+	err = c.Do(ctx, http.MethodPost, "/api/v1/files/"+h.FileID+"/key", body, &out)
 	if err != nil {
+		if body["device_id"] != "" && (StatusOf(err) == http.StatusBadRequest || StatusOf(err) == http.StatusForbidden) && isDeviceRefusal(err) {
+			return h, fmt.Errorf("%w: %v", ErrDeviceNotRegistered, err)
+		}
 		return h, err
 	}
 	wrapped, err := base64.StdEncoding.DecodeString(out.WrappedKey)
 	if err != nil {
 		return h, errors.New("the installation returned a malformed key")
 	}
-	fileKey, err := keywrap.Unwrap(recipient, wrapped, keywrap.Context{FileID: h.FileID, Purpose: keywrap.ToRecipient})
+	var fileKey []byte
+	if recipient == nil {
+		fileKey, err = c.device.OpenFileKey(h.FileID, wrapped)
+	} else {
+		fileKey, err = keywrap.Unwrap(recipient, wrapped, keywrap.Context{FileID: h.FileID, Purpose: keywrap.ToRecipient})
+	}
 	if err != nil {
 		return h, err
 	}
@@ -334,6 +353,11 @@ func (c *Client) Upload(ctx context.Context, fileID, name string, src io.Reader)
 	}
 	req.Header.Set("Content-Type", "application/octet-stream")
 	req.Header.Set("Authorization", "Bearer "+c.token)
+	// The upload is streamed, so its body is not covered; the content is
+	// checked against the file's key when it arrives.
+	if err := c.signRequest(req, nil, true); err != nil {
+		return err
+	}
 	// Large files take as long as they take; ctx is the only limit.
 	uploader := *c.http
 	uploader.Timeout = 0
@@ -378,4 +402,10 @@ func (c *Client) SetPolicy(ctx context.Context, fileID string, p policy.Policy) 
 // like anyone the file is shared with.
 func (c *Client) TransferOwnership(ctx context.Context, fileID, email string) error {
 	return c.Do(ctx, http.MethodPost, "/api/v1/files/"+fileID+"/owner", map[string]string{"email": email}, nil)
+}
+
+// isDeviceRefusal tells a refusal about the device from one about the file.
+func isDeviceRefusal(err error) bool {
+	var e *Error
+	return errors.As(err, &e) && strings.Contains(e.Message, "device")
 }
