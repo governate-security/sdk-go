@@ -326,6 +326,23 @@ func (c *Client) Open(ctx context.Context, dst io.Writer, src io.Reader) (gvf.He
 	return h, file.Decrypt(dst, fileKey)
 }
 
+// ViewTicket asks for a ticket that shows a file, in a page of the
+// program's own, to one person: its owner or someone it is shared with. The
+// installation checks the file's permissions for that person, and the view
+// counts as their opening it. Hand the ticket to the page's <governate-file>
+// element; it works once, within a minute, so ask for one each time the page
+// is drawn. It is refused (403) when the person may not see the file now.
+// The key needs the right to show files.
+func (c *Client) ViewTicket(ctx context.Context, fileID, email string) (string, error) {
+	var out struct {
+		Ticket string `json:"ticket"`
+	}
+	if err := c.Do(ctx, http.MethodPost, "/api/v1/files/"+fileID+"/tickets", map[string]string{"email": email}, &out); err != nil {
+		return "", err
+	}
+	return out.Ticket, nil
+}
+
 // Share lets the person with this email address read a file. What else they
 // may do with it (download the original, edit, print and so on) is set by the
 // file's policy, not here.

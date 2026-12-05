@@ -98,3 +98,53 @@ func TestRequestsAreSigned(t *testing.T) {
 		t.Fatalf("a streamed upload: %v %v", err, seen.Header)
 	}
 }
+
+func TestViewTicket(t *testing.T) {
+	var asked map[string]string
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/v1/files/{id}/tickets", func(w http.ResponseWriter, r *http.Request) {
+		json.NewDecoder(r.Body).Decode(&asked)
+		if r.PathValue("id") != "f1" || asked["email"] != "dana@example.com" {
+			w.WriteHeader(http.StatusForbidden)
+			io.WriteString(w, `{"error":"not shared"}`)
+			return
+		}
+		io.WriteString(w, `{"ticket":"t-1"}`)
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	c, _ := New(srv.URL, "key")
+	if got, err := c.ViewTicket(ctx, "f1", "dana@example.com"); err != nil || got != "t-1" {
+		t.Fatalf("ticket: %q %v", got, err)
+	}
+	if _, err := c.ViewTicket(ctx, "f1", "dave@example.com"); StatusOf(err) != http.StatusForbidden {
+		t.Fatalf("refused: %v", err)
+	}
+}
+
+// A device registered before signs even its registration, since the
+// sign-in may already be tied to it.
+func TestRegisteringAgainIsSigned(t *testing.T) {
+	d, _ := device.New("Build server", "sdk")
+	d.ID = "dev-9"
+	var unsigned []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get(device.HeaderSignature) == "" {
+			unsigned = append(unsigned, r.URL.Path)
+		}
+		switch {
+		case r.URL.Path == "/api/v1/devices/challenge":
+			io.WriteString(w, `{"challenge":"ch"}`)
+		default:
+			io.WriteString(w, `{"id":"dev-9"}`)
+		}
+	}))
+	defer srv.Close()
+	c, _ := New(srv.URL, "key")
+	if err := c.RegisterDevice(ctx, d); err != nil {
+		t.Fatal(err)
+	}
+	if len(unsigned) != 0 {
+		t.Fatalf("unsigned requests: %v", unsigned)
+	}
+}

@@ -20,6 +20,11 @@ import (
 // or program, proving it holds d's signing key, sets d.ID, and uses d from
 // then on. A device registered before is told its own ID again.
 func (c *Client) RegisterDevice(ctx context.Context, d *device.Device) error {
+	// A device registered before signs from the first request on: this
+	// sign-in may already be tied to it.
+	if d.ID != "" {
+		c.device = d
+	}
 	var ch struct {
 		Challenge string `json:"challenge"`
 	}
