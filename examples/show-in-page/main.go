@@ -9,7 +9,7 @@
 //
 //	export GOVERNATE_ADDRESS=https://docs.example.com
 //	export GOVERNATE_KEY=gvk_...   # a key that may sign people in and show them files
-//	export GOVERNATE_FILE=0123...  # the file's ID; it must be shared with the program
+//	export GOVERNATE_FILE=0123...  # the file's ID; the person signing in must be its owner or shared on it
 //	export PUBLIC_URL=https://example.trycloudflare.com   # this website's https address
 //	go run ./examples/show-in-page
 //
