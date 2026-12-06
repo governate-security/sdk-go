@@ -11,7 +11,7 @@
 //	open http://localhost:8000/?as=dana@example.com
 //
 // The installation must name this website among those that may show files
-// (governate-install, "Websites that may show files"), for example
+// (Settings, "Websites that may show files"), for example
 // https://portal.example.com. A page served from elsewhere cannot frame it.
 //
 // Three different things are at work:
