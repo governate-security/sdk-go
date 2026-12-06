@@ -9,14 +9,18 @@
 //	export GOVERNATE_ADDRESS=https://docs.example.com
 //	export GOVERNATE_KEY=gvk_...   # a key that may sign people in and show them files
 //	export GOVERNATE_FILE=0123...  # the file's ID; it must be shared with the program
-//	export PUBLIC_URL=http://localhost:8000   # where browsers reach this website
+//	export PUBLIC_URL=https://example.trycloudflare.com   # this website's https address
 //	go run ./examples/show-in-page
+//
+// It listens on 127.0.0.1:8000. To give it an https address from your own
+// computer, start a tunnel to it and use the address the tunnel prints:
+//
+//	cloudflared tunnel --url http://127.0.0.1:8000
+//	ngrok http 8000
 //
 // Under Programs, set up the program's website: PUBLIC_URL among its
 // websites, and PUBLIC_URL/auth/callback among its sign-in return
-// addresses. Office files, PDFs and images show only in https pages, so to
-// see those, serve this over https (a tunnel will do) and use that address
-// as PUBLIC_URL.
+// addresses.
 //
 // Three different things are at work:
 //
@@ -72,17 +76,16 @@ func main() {
 		log.Fatal("set GOVERNATE_ADDRESS, GOVERNATE_KEY and GOVERNATE_FILE")
 	}
 	public := strings.TrimSuffix(os.Getenv("PUBLIC_URL"), "/")
-	if public == "" {
-		public = "http://localhost:8000"
+	if !strings.HasPrefix(public, "https://") {
+		log.Fatal("set PUBLIC_URL to this website's https address, for example a tunnel's")
 	}
 	callback := public + "/auth/callback"
-	secure := strings.HasPrefix(public, "https://")
 	gv, err := client.New(address, key)
 	if err != nil {
 		log.Fatal(err)
 	}
 	cookie := func(w http.ResponseWriter, name, value string, maxAge int) {
-		http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: "/", MaxAge: maxAge, HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode})
+		http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: "/", MaxAge: maxAge, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})
 	}
 	show := func(w http.ResponseWriter, data any) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -167,8 +170,8 @@ func main() {
 		show(w, data)
 	})
 
-	log.Printf("listening on http://localhost:8000; people reach it at %s", public)
-	log.Fatal(http.ListenAndServe("localhost:8000", nil))
+	log.Printf("listening on 127.0.0.1:8000; open %s", public)
+	log.Fatal(http.ListenAndServe("127.0.0.1:8000", nil))
 }
 
 func signedIn(r *http.Request) (client.Person, bool) {
