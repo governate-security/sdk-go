@@ -44,7 +44,9 @@ saved, err := d.Marshal()       // keep it, readable only by this program
 **In your own page.** Ask for a ticket for the person looking, and hand it to the installation's `<governate-file>` element. The installation decides whether that person may see the file now, and the view counts as their opening it:
 
 ```go
-ticket, err := gv.ViewTicket(ctx, fileID, user.Email)
+// people sign in through the installation: SignInURL, then SignIn with the code
+person, err := gv.SignIn(ctx, code, "https://portal.example.com/auth/callback")
+ticket, err := gv.TicketFor(ctx, fileID, person.Token)
 ```
 
 ## Examples

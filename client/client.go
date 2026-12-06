@@ -67,6 +67,9 @@ type Client struct {
 	dep    *Deployment
 	depErr error
 	device *device.Device // receives released file keys; nil for keys made per request
+
+	mu      sync.Mutex
+	program string // the program the key belongs to, once asked
 }
 
 // New returns a client for the installation at address, which must be its
@@ -327,7 +330,10 @@ func (c *Client) Open(ctx context.Context, dst io.Writer, src io.Reader) (gvf.He
 }
 
 // ViewTicket asks for a ticket that shows a file, in a page of the
-// program's own, to one person: its owner or someone it is shared with. The
+// program's own, to one person, named by email address on the program's
+// word: its owner or someone it is shared with. Only for a program an
+// administrator lets say who is looking; a program whose people sign in
+// through the installation uses TicketFor. The
 // installation checks the file's permissions for that person, and the view
 // counts as their opening it. Hand the ticket to the page's <governate-file>
 // element; it works once, within a minute, so ask for one each time the page
