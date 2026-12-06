@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Command show-in-page is a small website that shows a protected document
-// to the people allowed to see it, and a placeholder to everyone else.
-// People sign in to it through the Governate installation, like "Sign in
-// with Google", so the installation itself knows who is looking.
+// to the people allowed to see it. Nobody sees anything before signing in:
+// the first page is a sign-in screen, and people sign in through your
+// Governate server, like "Sign in with Google", so the server itself knows
+// who is looking.
 //
 //	export GOVERNATE_ADDRESS=https://docs.example.com
 //	export GOVERNATE_KEY=gvk_...   # a key that may sign people in and show them files
@@ -22,15 +23,18 @@
 // websites, and PUBLIC_URL/auth/callback among its sign-in return
 // addresses.
 //
-// Three different things are at work:
+// How it fits together:
 //
-//   - The API key says "this is the portal program". It stays on this
-//     server and shows nothing to anyone by itself.
-//   - The person signs in to the installation, which sends them back here
-//     with a one-time code; this server exchanges it for a person token.
-//   - For each page, the installation decides whether that person may see
-//     that file now: the owner or someone it is shared with, within the
-//     file's dates and its number of opens. Each view counts as one open.
+//  1. /auth/start sends the person to your Governate server to sign in,
+//     with a random state kept in a cookie.
+//  2. They come back to /auth/callback with a one-time code. This server
+//     checks the state and exchanges the code, with its API key, for a
+//     person token: your Governate server's word on who they are. The token
+//     stays here, in the person's session; the browser gets only a session
+//     cookie.
+//  3. Each time the page is drawn, this server asks for a ticket with that
+//     token. Your Governate server decides whether that person may see the
+//     file now, and the view counts as their opening it.
 package main
 
 import (
@@ -47,20 +51,48 @@ import (
 	"github.com/governate-security/sdk-go/client"
 )
 
-var page = template.Must(template.New("page").Parse(`<!doctype html>
+const style = `<style>
+body { font: 16px/1.5 system-ui, sans-serif; margin: 0; background: #f4f4f2; color: #111; }
+main { max-width: 1100px; margin: 0 auto; padding: 24px; }
+.card { max-width: 380px; margin: 15vh auto; padding: 32px; background: #fff; border: 1px solid #ddd; }
+.card h1 { margin: 0 0 8px; font-size: 1.3rem; }
+.card p { margin: 0 0 24px; color: #555; }
+button { font: inherit; padding: 10px 16px; border: 1px solid #111; background: #111; color: #fff; cursor: pointer; }
+.card button { width: 100%; }
+header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+header form button { background: none; color: #111; padding: 6px 12px; }
+.note { color: #a00; }
+</style>`
+
+// signIn is the only page anyone sees before signing in. It loads nothing
+// from your Governate server.
+var signIn = template.Must(template.New("signin").Parse(`<!doctype html>
 <meta charset="utf-8">
-<title>Board minutes</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in · Board minutes</title>` + style + `
+<div class="card">
+  <h1>Board minutes</h1>
+  <p>Sign in with your organisation's Governate account to read them.</p>
+  {{if .}}<p class="note">{{.}}</p>{{end}}
+  <form method="post" action="/auth/start"><button>Sign in with Governate</button></form>
+</div>
+`))
+
+// document is the page of someone signed in.
+var document = template.Must(template.New("document").Parse(`<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Board minutes</title>` + style + `
 <script src="{{.Address}}/embed.js"></script>
-<h1>Board minutes</h1>
-{{if .Email}}
-<p>Signed in as {{.Email}}. <a href="/auth/signout">Sign out</a></p>
-<governate-file {{if .Ticket}}ticket="{{.Ticket}}"{{end}} style="width: 100%; height: 640px">
-  <p>You do not have access to this document. {{.Why}}</p>
-</governate-file>
-{{else}}
-<p>{{.Why}}</p>
-<p><a href="/auth/start">Sign in with Governate</a></p>
-{{end}}
+<main>
+  <header>
+    <strong>Board minutes</strong>
+    <form method="post" action="/auth/signout">{{.Email}} <button>Sign out</button></form>
+  </header>
+  <governate-file {{if .Ticket}}ticket="{{.Ticket}}"{{end}} style="width: 100%; height: 80vh">
+    <p>You do not have access to this document. {{.Why}}</p>
+  </governate-file>
+</main>
 `))
 
 // sessions are the people signed in to this website, by the cookie that
@@ -87,40 +119,44 @@ func main() {
 	cookie := func(w http.ResponseWriter, name, value string, maxAge int) {
 		http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: "/", MaxAge: maxAge, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})
 	}
-	show := func(w http.ResponseWriter, data any) {
+	render := func(w http.ResponseWriter, t *template.Template, data any) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		page.Execute(w, data)
+		w.Header().Set("Cache-Control", "no-store")
+		t.Execute(w, data)
 	}
 
-	// Send the person to the installation to sign in. The state comes back
-	// unchanged, and proves the answer belongs to this browser.
-	http.HandleFunc("/auth/start", func(w http.ResponseWriter, r *http.Request) {
+	// 1. Send the person to sign in. The state comes back unchanged, and
+	// proves the answer belongs to this browser.
+	http.HandleFunc("POST /auth/start", func(w http.ResponseWriter, r *http.Request) {
 		state := random()
 		where, err := gv.SignInURL(r.Context(), callback, state)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			log.Print(err)
+			render(w, signIn, "Signing in is not available now.")
 			return
 		}
 		cookie(w, "state", state, 600)
-		http.Redirect(w, r, where, http.StatusFound)
+		http.Redirect(w, r, where, http.StatusSeeOther)
 	})
 
-	// Back from signing in: exchange the code for who it is.
-	http.HandleFunc("/auth/callback", func(w http.ResponseWriter, r *http.Request) {
+	// 2. Back from signing in: check the state, and exchange the code for
+	// who it is.
+	http.HandleFunc("GET /auth/callback", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		state, err := r.Cookie("state")
-		if err != nil || state.Value == "" || q.Get("state") != state.Value {
-			http.Error(w, "this sign-in did not start in this browser; sign in again", http.StatusBadRequest)
-			return
-		}
 		cookie(w, "state", "", -1)
-		if q.Get("error") != "" {
-			show(w, map[string]string{"Address": gv.Address(), "Why": "You chose not to sign in."})
+		switch {
+		case err != nil || state.Value == "" || q.Get("state") != state.Value:
+			render(w, signIn, "That sign-in did not start here. Sign in again.")
+			return
+		case q.Get("error") != "":
+			render(w, signIn, "You chose not to sign in.")
 			return
 		}
 		person, err := gv.SignIn(r.Context(), q.Get("code"), callback)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			log.Print(err)
+			render(w, signIn, "Signing in did not work. Sign in again.")
 			return
 		}
 		id := random()
@@ -128,46 +164,42 @@ func main() {
 		sessions[id] = person
 		mu.Unlock()
 		cookie(w, "session", id, int(time.Until(person.Expires).Seconds()))
-		http.Redirect(w, r, "/", http.StatusFound)
+		http.Redirect(w, r, "/", http.StatusSeeOther)
 	})
 
-	http.HandleFunc("/auth/signout", func(w http.ResponseWriter, r *http.Request) {
-		if c, err := r.Cookie("session"); err == nil {
-			mu.Lock()
-			person, ok := sessions[c.Value]
-			delete(sessions, c.Value)
-			mu.Unlock()
-			if ok {
-				_ = gv.SignOut(r.Context(), person.Token)
-			}
+	http.HandleFunc("POST /auth/signout", func(w http.ResponseWriter, r *http.Request) {
+		if person, ok := endSession(r); ok {
+			_ = gv.SignOut(r.Context(), person.Token)
 		}
 		cookie(w, "session", "", -1)
-		http.Redirect(w, r, "/", http.StatusFound)
+		http.Redirect(w, r, "/", http.StatusSeeOther)
 	})
 
-	http.HandleFunc("/{$}", func(w http.ResponseWriter, r *http.Request) {
+	// 3. The page: a sign-in screen until the person signs in, then the
+	// document, with a fresh ticket each time it is drawn.
+	http.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		person, ok := signedIn(r)
 		if !ok {
-			show(w, map[string]string{"Address": gv.Address(), "Why": "Sign in to read the board minutes."})
+			render(w, signIn, "")
 			return
 		}
-		data := struct{ Address, Email, Ticket, Why string }{Address: gv.Address(), Email: person.Email}
-		// A fresh ticket for each page view: it works once, within a minute.
 		ticket, err := gv.TicketFor(r.Context(), file, person.Token)
+		data := struct{ Address, Email, Ticket, Why string }{Address: gv.Address(), Email: person.Email, Ticket: ticket}
 		switch {
 		case err == nil:
-			data.Ticket = ticket
 		case client.StatusOf(err) == http.StatusUnauthorized:
-			// Their sign-in has ended: sign in again.
-			http.Redirect(w, r, "/auth/start", http.StatusFound)
+			// Their sign-in has ended.
+			endSession(r)
+			cookie(w, "session", "", -1)
+			render(w, signIn, "Your sign-in has ended. Sign in again.")
 			return
 		default:
 			// Not shared with them, past its dates, out of opens, or the
-			// program is not set up: the installation says which.
+			// program is not set up: your Governate server says which.
 			data.Why = err.Error()
 			log.Print(err)
 		}
-		show(w, data)
+		render(w, document, data)
 	})
 
 	log.Printf("listening on 127.0.0.1:8000; open %s", public)
@@ -182,6 +214,18 @@ func signedIn(r *http.Request) (client.Person, bool) {
 	mu.Lock()
 	defer mu.Unlock()
 	p, ok := sessions[c.Value]
+	return p, ok
+}
+
+func endSession(r *http.Request) (client.Person, bool) {
+	c, err := r.Cookie("session")
+	if err != nil {
+		return client.Person{}, false
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	p, ok := sessions[c.Value]
+	delete(sessions, c.Value)
 	return p, ok
 }
 

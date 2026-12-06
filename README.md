@@ -56,7 +56,7 @@ Runnable against your own installation; each says at its top what it needs.
 | Example | What it shows |
 | --- | --- |
 | [`examples/protect-and-share`](examples/protect-and-share) | Protect a file with a policy, keep it on the installation, share it, let the reader print it three times. |
-| [`examples/show-in-page`](examples/show-in-page) | A small website that shows a protected document to the people allowed to see it, and a placeholder to everyone else. |
+| [`examples/show-in-page`](examples/show-in-page) | A small website behind a sign-in screen: people sign in through your Governate server, and see a protected document only if they are allowed to. |
 | [`examples/program-device`](examples/program-device) | Make a program one of the installation's devices, keep it between runs, and open a protected file with it. |
 
 Step-by-step guides are in the installation's documentation, under Cookbook.
