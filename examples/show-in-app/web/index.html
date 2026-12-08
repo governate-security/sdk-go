@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Board Room</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231b2a4a'/%3E%3Ctext x='16' y='22' font-family='Georgia' font-size='17' fill='%23d9b36c' text-anchor='middle'%3EH%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="/app.css">
+<script src="/app.js" defer></script>
+<body>
+  <!-- Before signing in: the only thing anyone sees. -->
+  <section id="signin" class="signin" hidden>
+    <div class="art" aria-hidden="true">
+      <div class="brand light"><span class="mark">H</span><span>Halden &amp; Rowe</span></div>
+      <blockquote>“Minutes, forecasts and papers for the board, in one quiet place.”</blockquote>
+    </div>
+    <div class="form">
+      <div class="card">
+        <p class="eyebrow">Directors' area</p>
+        <h1 data-name>Board Room</h1>
+        <p class="lead">Sign in with your company account to see the papers shared with you.</p>
+        <p class="note" id="note" hidden></p>
+        <form method="post" action="/auth/start">
+          <button class="sso">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M7 14a2 2 0 1 1 0-4 2 2 0 0 1 0 4Zm5.65-4A6 6 0 1 0 12.65 14H17v3h3v-3h2v-4H12.65Z"/></svg>
+            Continue with company sign-in
+          </button>
+        </form>
+        <p class="fine">Single sign-on through your organisation. This site never sees your password.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Signed in: the papers on the left, the one opened on the right. -->
+  <section id="app" class="app" hidden>
+    <aside class="side">
+      <div class="brand light"><span class="mark">H</span><span>Halden &amp; Rowe</span></div>
+      <p class="section">Board papers</p>
+      <ul id="docs" class="docs"></ul>
+      <p class="hint">Papers open only when shared with you. Each opening is counted.</p>
+      <div class="me">
+        <span class="avatar" id="avatar"></span>
+        <span class="email" id="email"></span>
+        <form method="post" action="/auth/signout"><button class="link">Sign out</button></form>
+      </div>
+    </aside>
+    <main id="pane" class="pane">
+      <div class="empty">
+        <h2 data-name>Board Room</h2>
+        <p>Choose a paper on the left.</p>
+      </div>
+    </main>
+  </section>
+</body>
+</html>
